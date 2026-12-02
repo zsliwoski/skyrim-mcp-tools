@@ -178,10 +178,12 @@ def create_script_effect(builder, target_plugin, editor_id, name, script_name, s
         out['copied_from'] = record_tools.copy_subrecords(
             path, editor_id, vanilla, base_effect,
             keep=('EDID', 'VMAD', 'FULL') + (('DNAM',) if description else ()))['from']
+        if delivery:
+            record_tools.strip_to_script_effect(path, editor_id, MAGIC_ALCH_HARMFUL if delivery != 'self' else None)
         if ray:
             record_tools.set_fields(path, editor_id, {'cast_type': 'concentration'})
             out['cast_type'] = 'concentration'
-        if drop_conditions:
+        if drop_conditions and not delivery:
             out['dropped_conditions'] = record_tools.drop_conditions(path, editor_id, drop_conditions)['removed']
     if visuals_from or visuals:
         from tools.records import record_tools

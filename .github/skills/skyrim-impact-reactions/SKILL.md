@@ -14,6 +14,11 @@ description: "Use when a projectile or spell must do something where it lands, o
 ## Fast path
 `create_impact_reaction(target_plugin, prefix, groups=[{name, materials:[substrings], item}], projectile_from=, projectile_model=)` builds all of it. The last group is the catch-all. Then point the spell's MGEF at the new IPDS/projectile with `edit_record`.
 
+## Custom projectile, explosion and mesh size
+- `create_projectile(target_plugin, editor_id, source="CWCatapultProjectile", model=, speed=, gravity=, explosion_damage=, explosion_radius=, explosion_force=, explosion_mesh_scale=, lifetime=)` clones a PROJ and its EXPL. Gravity above 0 makes it accelerate downward (a falling rock). Point an aimed script effect's `projectile` at it with `edit_record`. To drop it on a target, cast a spell that uses it from an XMarker placed above (`Spell.Cast(marker, target)`).
+- `edit_record` has named PROJ fields (`speed`, `gravity`, `lifetime`, `light`, `muzzle_light`, `explosion`) and EXPL fields (`damage`, `radius`, `force`, `light`, `impact_data`, `placed_object`). The cloned catapult explosion carries a fire light, impact set and placed object: set `light`, `impact_data` and `placed_object` to 0 to remove fire.
+- Size: `search_models("falling rock")` finds a mesh, `describe_mesh` shows what it is, `scale_mesh(source, dest, ...)` writes a rescaled copy into the plugin. Debris explosions are physics-driven clods and ignore `root_scale`; use `visual_scale` plus `collision_scale`. Install loose files (`install_plugin`, after the file is written) and package.
+
 ## Pitfalls
 - A script effect (archetype Script) in an aimed or touch spell only starts when an **actor** is hit; walls and ground never run it. Do not poll from it. `validate_plugin` warns about a self-delivered script effect in such a spell.
 - PO3's `OnProjectileHit` gives no position or material; the hazard approach avoids needing SKSE.

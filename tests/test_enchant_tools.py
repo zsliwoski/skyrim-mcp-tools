@@ -135,7 +135,7 @@ class TestEnchantTools:
         data = bytes(rec.get_subrecord("DATA").data)
         assert struct.unpack_from("<I", data, 100)[0] == 0x1C2AF
         assert struct.unpack_from("<I", data, 80)[0] == 2
-
+        assert struct.unpack_from("<I", data, 64)[0] == 1 and not rec.get_subrecords("CTDA")
     def setup_ench(self, sandbox):
         res = server.create_enchantment("Ench.esp", "TestEnch", "Test Fire", [
             {"effect": "EnchFireDamageFFContact", "magnitude": 7}], kind="weapon")

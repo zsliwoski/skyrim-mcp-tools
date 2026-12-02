@@ -71,6 +71,7 @@ what a plan needs, and see the `skyrim-skse-scripting` skill.
 - `api_get`, `api_search`, `api_status` – look up Papyrus functions and events (see the API database section)
 - `detect_skse` – report whether SKSE is installed, whether the compiler can see its sources, and which output scripts use it
 - `create_impact_reaction` – per-surface impact hazards, impact set and optional projectile clone; `add_script_trace` – add/remove a Debug.Trace per script event.
+- `create_projectile` – clone a vanilla projectile and explosion (model, speed, gravity, damage, radius, force, optional rescaled explosion mesh); `describe_mesh`, `scale_mesh`, `search_models` – inspect, rescale (visual, collision, nodes) and search `.nif` meshes. `edit_record` also has named fields for PROJ (`speed`, `gravity`, `lifetime`...) and EXPL (`damage`, `radius`, `force`, `light`, `placed_object`...).
 - `read_papyrus_log` – summarize the game's `Papyrus.0.log` (repeats folded, causes hinted; filter by script, level, `since_minutes` or previous session). Set `SKYRIM_LOG_DIR` if the log isn't under `Documents\My Games\Skyrim Special Edition\Logs\Script`
 - `inspect_save` – check a Skyrim SE save for a plugin: was it in the load order, and does each of its quests have saved state and which stages it reached (`list_saves` lists recent saves). Set `SKYRIM_SAVES_DIR` to override the folder. Needs the `lz4` package
 - `search_forms`, `search_cells`, `search_references`, `get_cell_contents`, `get_record`

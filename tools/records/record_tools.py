@@ -156,6 +156,29 @@ def set_fields(path, record, values):
     return {'record': record, 'set': values}
 
 
+def strip_to_script_effect(path, record, keyword=None):
+    """Turn a copied vanilla MGEF into a plain script effect: Script archetype, no actor value, no conditions,
+    no paralysis hit shader/art/light, and `keyword` (a raw form ID) as its only keyword, if given.
+
+    Without this a copy of a paralysis effect still paralyses and its hidden conditions (immunities,
+    restrained) block the script from starting."""
+    plugin = Plugin.load(str(path))
+    rec = find_any(plugin, record)
+    for sig in ('CTDA', 'KSIZ', 'KWDA'):
+        for sr in rec.get_subrecords(sig):
+            rec.remove_subrecord(sr)
+    if keyword is not None:
+        data = rec.get_subrecord('DATA')
+        pos = rec.subrecords.index(data)
+        rec.insert_subrecord(pos, 'KSIZ', struct.pack('<I', 1))
+        rec.insert_subrecord(pos + 1, 'KWDA', struct.pack('<I', keyword))
+    plugin.header.version = 1.7
+    plugin.modified = True
+    plugin.save(str(path))
+    return set_fields(path, record, {'archetype': 1, 'actor_value': 0xFFFFFFFF, 'hit_shader': 0,
+                                     'enchant_shader': 0, 'hit_effect_art': 0, 'casting_light': 0})
+
+
 def apply_visuals(path, record, source_path, visuals_from=None, visuals=None, aimed=True):
     """Set the look of an own MGEF (impact data, hit/casting art, shaders, light, projectile, explosion).
 

@@ -20,6 +20,15 @@ FIELDS = {
         'cost': (0, 'I', None), 'flags': (4, 'I', None), 'cast_type': (8, 'I', CAST_TYPES),
         'amount': (12, 'I', None), 'delivery': (16, 'I', DELIVERY)},
     ('BOOK', 'DATA'): {'flags': (0, 'B', None), 'value': (8, 'I', None), 'weight': (12, 'f', None)},
+    ('PROJ', 'DATA'): {
+        'flags': (0, 'H', None), 'type': (2, 'H', None), 'gravity': (4, 'f', None), 'speed': (8, 'f', None),
+        'range': (12, 'f', None), 'light': (16, 'I', None), 'muzzle_light': (20, 'I', None),
+        'explosion': (36, 'I', None), 'sound': (40, 'I', None), 'lifetime': (76, 'f', None)},
+    ('EXPL', 'DATA'): {
+        'light': (0, 'I', None), 'sound1': (4, 'I', None), 'sound2': (8, 'I', None), 'impact_data': (12, 'I', None),
+        'placed_object': (16, 'I', None), 'spawn_projectile': (20, 'I', None), 'force': (24, 'f', None),
+        'damage': (28, 'f', None), 'radius': (32, 'f', None), 'is_radius': (36, 'f', None),
+        'vertical_offset': (40, 'f', None), 'flags': (44, 'I', None)},
     ('WEAP', 'EAMT'): {'charge': (0, 'H', None)},
     ('REFR', 'XCHG'): {'charge': (0, 'f', None)},
 }

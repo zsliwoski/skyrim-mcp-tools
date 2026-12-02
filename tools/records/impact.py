@@ -180,6 +180,101 @@ def create_impact_reaction(output_dir, data_dir, target_plugin, prefix, groups, 
     return result
 
 
+def create_projectile(output_dir, data_dir, target_plugin, editor_id, source, model=None, speed=None, gravity=None,
+                      explosion_damage=None, explosion_radius=None, explosion_force=None, lifetime=None,
+                      explosion_mesh_scale=None):
+    """Clone a vanilla PROJ (and, when it has one, its EXPL) into target_plugin with changes.
+
+    source: a vanilla projectile editor ID (CWCatapultProjectile is a heavy arcing missile with an explosion).
+    model: replacement .nif path. speed and gravity override the projectile's; gravity pulls it down
+    (vanilla bolts use 0, a catapult rock 1.0, arrows 0.35). The explosion is cloned as <editor_id>Explosion
+    when any explosion_* value is given and changed there: damage, radius (units) and force; explosion_mesh_scale
+    also writes a rescaled copy of its mesh (visual and collision) to Meshes\\<plugin>\\. lifetime is the
+    PROJ's seconds before it is removed. Wire the result into an aimed effect with edit_record field
+    `projectile`. Returns the new form IDs."""
+    path = resolve_target_path(target_plugin, output_dir, data_dir)
+    by, edids = _vanilla(data_dir)
+    proj_oid = _find(by, edids, 'PROJ', source)
+    if path.exists():
+        plugin = Plugin.load(str(path))
+        if SKYRIM not in plugin.header.masters:
+            raise ValueError(f"{path.name} has no {SKYRIM} master; adding one would renumber its records")
+    else:
+        plugin = new_plugin(str(path))
+        plugin.header.masters.append(SKYRIM)
+    own = len(plugin.header.masters)
+    van = plugin.header.masters.index(SKYRIM)
+    used = [r.form_id.value & 0xFFFFFF for r in plugin.records if hi(r.form_id.value) == own]
+    existing = {(r.editor_id or '').lower() for r in all_records(plugin)}
+    nxt = max([plugin.header.next_object_id, 0x800] + [u + 1 for u in used])
+
+    def add(sig, edid, subs):
+        nonlocal nxt
+        if edid.lower() in existing:
+            raise ValueError(f"editor_id {edid!r} already exists")
+        existing.add(edid.lower())
+        form = (own << 24) | nxt
+        rec = Record(sig, FormID(form), 0)
+        rec.add_subrecord('EDID', z(edid))
+        for s, d in subs:
+            rec.add_subrecord(s, d)
+        plugin.add_record(rec)
+        nxt += 1
+        return form
+
+    result = {'plugin': path.name}
+    src = by['PROJ'][proj_oid]
+    data = bytearray(src.get_subrecord('DATA').data)
+    if speed is not None:
+        struct.pack_into('<f', data, 8, float(speed))
+    if gravity is not None:
+        struct.pack_into('<f', data, 4, float(gravity))
+    if lifetime is not None:
+        struct.pack_into('<f', data, 76, float(lifetime))
+    expl_oid = struct.unpack_from('<I', data, 36)[0] & 0xFFFFFF
+    if any(v is not None for v in (explosion_damage, explosion_radius, explosion_force, explosion_mesh_scale)):
+        if expl_oid not in by.get('EXPL', {}):
+            raise ValueError(f"{source} has no explosion to change")
+        esubs = [(s.signature, bytes(s.data)) for s in by['EXPL'][expl_oid].subrecords if s.signature != 'EDID']
+        esubs = [(s, bytearray(d) if s == 'DATA' else d) for s, d in esubs]
+        edata = next(d for s, d in esubs if s == 'DATA')
+        if explosion_force is not None:
+            struct.pack_into('<f', edata, 24, float(explosion_force))
+        if explosion_damage is not None:
+            struct.pack_into('<f', edata, 28, float(explosion_damage))
+        if explosion_radius is not None:
+            struct.pack_into('<f', edata, 32, float(explosion_radius))
+        esubs = [(s, bytes(d)) for s, d in esubs]
+        if explosion_mesh_scale is not None:
+            from tools.core.mesh_tools import scale_mesh
+            old = next((d.split(b'\0')[0].decode('cp1252') for s, d in esubs if s == 'MODL'), None)
+            if not old:
+                raise ValueError(f"{source}'s explosion has no model to scale")
+            dest = f"{path.stem}\\{editor_id}Explosion.nif"
+            k = float(explosion_mesh_scale)
+            res = scale_mesh(output_dir, data_dir, old, dest, root_scale=k, visual_scale=k, collision_scale=k)
+            esubs = [('MODL', z(dest)) if s == 'MODL' else (s, d) for s, d in esubs if s != 'MODT']
+            result['explosion_mesh'] = res['file']
+        new_expl = add('EXPL', editor_id + 'Explosion', esubs)
+        struct.pack_into('<I', data, 36, new_expl)
+        result['explosion'] = f'{new_expl:08X}'
+    subs = []
+    for s in src.subrecords:
+        if s.signature == 'EDID' or (s.signature == 'MODT' and model):
+            continue  # the model texture hashes belong to the old model
+        if s.signature == 'MODL' and model:
+            subs.append(('MODL', z(model)))
+        elif s.signature == 'DATA':
+            subs.append(('DATA', bytes(data)))
+        else:
+            subs.append((s.signature, bytes(s.data)))
+    result['projectile'] = f"{add('PROJ', editor_id, subs):08X}"
+    plugin.header.next_object_id = nxt
+    plugin.modified = True
+    plugin.save(str(path))
+    return result
+
+
 def _find_any(by, edids, ident):
     """Object id of any vanilla record named ident (hex form ID, or editor ID)."""
     if isinstance(ident, int) or re.fullmatch(r'(0x)?[0-9A-Fa-f]{6,8}', str(ident)):

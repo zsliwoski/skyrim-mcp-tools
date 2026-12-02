@@ -1357,6 +1357,69 @@ def create_impact_reaction(target_plugin: str, prefix: str, groups: list[dict],
 
 
 @mcp.tool()
+def create_projectile(target_plugin: str, editor_id: str, source: str = "CWCatapultProjectile",
+                      model: str | None = None, speed: float | None = None, gravity: float | None = None,
+                      explosion_damage: float | None = None, explosion_radius: float | None = None,
+                      explosion_force: float | None = None, lifetime: float | None = None,
+                      explosion_mesh_scale: float | None = None) -> dict:
+    """Clone a vanilla projectile (and its explosion) with a new model, speed, gravity and explosion strength.
+
+    source: a vanilla PROJ editor ID. The default CWCatapultProjectile is a heavy missile that arcs under
+    gravity 1.0 and explodes on impact; arrows use gravity 0.35 and bolts 0. model: a .nif path, e.g.
+    "Traps\\\\FallingRocks\\\\TrapFallingRockSm01.nif". Any explosion_* value clones the explosion as
+    <editor_id>Explosion with that damage, radius (units) or force. explosion_mesh_scale (e.g. 0.3) also saves a
+    rescaled copy of the explosion's mesh (visuals and collision) under Meshes\\\\<plugin>\\\\ and points the
+    explosion at it. Returns the projectile and explosion form
+    IDs; wire the projectile into an aimed effect with edit_record field `projectile`. To fire it from above a
+    target, cast a spell that uses it from a marker (Spell.Cast(marker, target)).
+    """
+    def run():
+        from tools.records.impact import create_projectile as build
+        _auto_snapshot(target_plugin, "pre_projectile")
+        res = build(OUTPUT_DIR, DATA_DIR, target_plugin, editor_id, source, model, speed, gravity,
+                    explosion_damage, explosion_radius, explosion_force, lifetime, explosion_mesh_scale)
+        _invalidate()
+        return res
+    return _guarded(run)
+
+
+@mcp.tool()
+def describe_mesh(source: str) -> dict:
+    """Summarise a .nif (path relative to Meshes, from output, Data or a BSA): block counts, node and shape
+    scales, collision shapes and whether it is physics-driven.
+
+    A physics-driven mesh (rigid bodies, e.g. debris explosions) ignores its root scale; shrink it with
+    scale_mesh visual_scale plus collision_scale. Particle blocks, if any, are listed under particle_blocks.
+    """
+    from tools.core import mesh_tools
+    return _guarded(lambda: mesh_tools.describe_mesh(OUTPUT_DIR, DATA_DIR, source))
+
+
+@mcp.tool()
+def scale_mesh(source: str, dest: str, root_scale: float | None = None, node_scale: float | None = None,
+               visual_scale: float | None = None, collision_scale: float | None = None) -> dict:
+    """Save a rescaled copy of a .nif to output/Meshes/<dest> (dest is relative to Meshes, e.g.
+    "MyMod\\\\SmallBlast.nif"). Point a record's model at it, then package_plugin ships it.
+
+    Each factor multiplies the current value: root_scale the root node, node_scale all other nodes,
+    visual_scale every shape, collision_scale convex collision shapes. Use describe_mesh first; physics-driven
+    effects ignore root_scale. Install loose files with install_plugin before testing in game.
+    """
+    from tools.core import mesh_tools
+    return _guarded(lambda: mesh_tools.scale_mesh(
+        OUTPUT_DIR, DATA_DIR, source, dest, root_scale, node_scale, visual_scale, collision_scale))
+
+
+@mcp.tool()
+def search_models(query: str, limit: int = 40) -> dict:
+    """Find .nif paths (loose in output/Data or inside the BSAs) whose path contains every word of the query,
+    e.g. "falling rock" or "fireball exp". Paths are relative to Meshes, ready for a MODL or create_projectile
+    model."""
+    from tools.core import mesh_tools
+    return _guarded(lambda: mesh_tools.search_models(OUTPUT_DIR, DATA_DIR, query, limit))
+
+
+@mcp.tool()
 def add_script_trace(plugin: str, script: str, tag: str | None = None, remove: bool = False) -> dict:
     """Add (or remove) a Debug.Trace line at the start of every event and function of a script, then recompile.
 
