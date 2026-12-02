@@ -7,8 +7,11 @@ from tools.records.spell import CAST_TYPES, DELIVERY
 FIELDS = {
     ('MGEF', 'DATA'): {
         'flags': (0, 'I', None), 'base_cost': (4, 'f', None), 'skill': (12, 'I', None),
-        'resist': (16, 'I', None), 'archetype': (64, 'I', None), 'cast_type': (80, 'I', CAST_TYPES),
-        'delivery': (84, 'I', DELIVERY)},
+        'resist': (16, 'I', None), 'casting_light': (24, 'I', None), 'hit_shader': (32, 'I', None),
+        'enchant_shader': (36, 'I', None), 'archetype': (64, 'I', None), 'actor_value': (68, 'I', None),
+        'projectile': (72, 'I', None),
+        'explosion': (76, 'I', None), 'cast_type': (80, 'I', CAST_TYPES), 'delivery': (84, 'I', DELIVERY),
+        'casting_art': (92, 'I', None), 'hit_effect_art': (96, 'I', None), 'impact_data': (100, 'I', None)},
     ('SPEL', 'SPIT'): {
         'cost': (0, 'I', None), 'flags': (4, 'I', None), 'type': (8, 'I', None), 'charge_time': (12, 'f', None),
         'cast_type': (16, 'I', CAST_TYPES), 'delivery': (20, 'I', DELIVERY), 'cast_duration': (24, 'f', None),

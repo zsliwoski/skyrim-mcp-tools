@@ -19,12 +19,13 @@ VARIANTS = {
 def create_spell_set(refresh, target_plugin, prefix, name, script_name, source, description='', variants=None,
                      duration=10, magnitude=0, costs=None, tome_texts=None, tomes=True, scroll=True, staff=True,
                      staff_source='StaffParalyze', staff_charge=3000, cell=None, x=0.0, y=0.0, z=0.0,
-                     spacing=30.0, clearance=25.0, radius=300.0):
+                     spacing=30.0, clearance=25.0, radius=300.0, visuals_from=None, visuals=None):
     """Create one effect per delivery, a spell per variant, a teach-spell tome per spell, a scroll and a staff.
 
     All effects run `script_name` (source is compiled once per effect), so one script can back the whole family.
     variants: any of VARIANTS (default all). costs: {variant: mana}. tome_texts: {variant: book text}.
     If cell is given, tomes, scroll and staff are placed on free floor spots nearest (x, y, z).
+    visuals_from (e.g. FireDamageFFAimed) / visuals give every effect that vanilla effect's impact data and art.
     Editor IDs: <prefix><Delivery>Effect, <prefix><Label>Spell/Tome, <prefix>Scroll, <prefix>StaffEnch, <prefix>Staff."""
     variants = list(variants or VARIANTS)
     unknown = [v for v in variants if v not in VARIANTS]
@@ -44,7 +45,8 @@ def create_spell_set(refresh, target_plugin, prefix, name, script_name, source, 
         builder, _ = refresh()
         label = next(VARIANTS[v][0] for v in VARIANTS if VARIANTS[v][1] == key)
         create_script_effect(builder, target_plugin, eid, f"{name} {label}", script_name, source, description,
-                             rebuild=lambda: refresh()[0], delivery=key)
+                             rebuild=lambda: refresh()[0], delivery=key, visuals_from=visuals_from,
+                             visuals=visuals)
         effect_ids[key] = eid
         out['effects'].append(eid)
 

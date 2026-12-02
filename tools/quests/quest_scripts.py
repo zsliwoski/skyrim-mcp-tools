@@ -139,7 +139,7 @@ def attach_alias_script(b, quest, target_plugin, alias, script, properties=None,
 
 
 SCRIPTABLE = ['ACTI', 'DOOR', 'CONT', 'NPC_', 'FURN', 'TACT', 'MISC', 'WEAP', 'ARMO', 'BOOK', 'LIGH', 'FLOR',
-              'TREE', 'ALCH', 'INGR', 'SCRL', 'KEYM', 'AMMO', 'SLGM', 'MSTT']
+              'TREE', 'ALCH', 'INGR', 'SCRL', 'KEYM', 'AMMO', 'SLGM', 'MSTT', 'HAZD', 'EXPL']
 
 
 def attach_script(b, record, target_plugin, script, properties=None, source=None):

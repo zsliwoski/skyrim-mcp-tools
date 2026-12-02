@@ -119,6 +119,23 @@ class TestEnchantTools:
         assert struct.unpack_from("<I", bytes(rec.get_subrecord("DATA").data), 64)[0] == 0x15
         assert rec.get_subrecord("VMAD") is not None and len(rec.get_subrecords("CTDA")) == 3
 
+    @pytest.mark.compiler
+    @pytest.mark.usefixtures("compiler_available")
+    def test_script_effect_copies_vanilla_visuals(self, sandbox):
+        src = ("Scriptname Ench_Vis Extends ActiveMagicEffect\n"
+               "Event OnEffectStart(Actor akTarget, Actor akCaster)\n"
+               "  Debug.Trace(\"on\")\nEndEvent\n")
+        res = server.create_script_effect("Ench.esp", "TestVis", "Test Vis", "Ench_Vis", src, delivery="ray",
+                                          visuals_from="FireDamageFFAimed", visuals={"hit_effect_art": 0})
+        assert "error" not in res, res
+        vis = res["visuals"]
+        assert vis["impact_data"] == "0001C2AF"
+        assert "projectile" not in vis and vis["hit_effect_art"] == "00000000"
+        rec = next(r for r in all_records(Plugin.load(str(sandbox / "Ench.esp"))) if r.editor_id == "TestVis")
+        data = bytes(rec.get_subrecord("DATA").data)
+        assert struct.unpack_from("<I", data, 100)[0] == 0x1C2AF
+        assert struct.unpack_from("<I", data, 80)[0] == 2
+
     def setup_ench(self, sandbox):
         res = server.create_enchantment("Ench.esp", "TestEnch", "Test Fire", [
             {"effect": "EnchFireDamageFFContact", "magnitude": 7}], kind="weapon")

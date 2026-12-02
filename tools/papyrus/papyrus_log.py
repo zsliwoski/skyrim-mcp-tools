@@ -1,6 +1,7 @@
 """Read Skyrim's Papyrus runtime log (Papyrus.0.log) and group repeated errors."""
 import os
 import re
+from datetime import datetime, timedelta
 from pathlib import Path
 
 LEVELS = ("error", "warning", "info")
@@ -106,8 +107,18 @@ def summarize(entries, text_filter=None, level=None, max_groups=40, max_stack=6)
     return {"counts": counts, "groups": out, "groups_total": len(ordered), "truncated": len(ordered) > max_groups}
 
 
-def read_log(log_dir, text_filter=None, level=None, log=0, tail_lines=20000, max_groups=40):
-    """Summarize Papyrus.<log>.log (0 is the current session, 1 the previous one, and so on)."""
+def parse_time(stamp):
+    """datetime of a log stamp such as '12/01/2026 - 06:49:34PM', or None."""
+    try:
+        return datetime.strptime(stamp.upper(), "%m/%d/%Y - %I:%M:%S%p")
+    except ValueError:
+        return None
+
+
+def read_log(log_dir, text_filter=None, level=None, log=0, tail_lines=20000, max_groups=40, since_minutes=None,
+             now=None):
+    """Summarize Papyrus.<log>.log (0 is the current session, 1 the previous one, and so on).
+    since_minutes keeps only entries stamped within that many minutes of now (the PC clock)."""
     if level is not None and level not in LEVELS:
         raise ValueError(f"level must be one of {LEVELS}")
     path = Path(log_dir) / f"Papyrus.{int(log)}.log"
@@ -116,10 +127,15 @@ def read_log(log_dir, text_filter=None, level=None, log=0, tail_lines=20000, max
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     cut = len(lines) > tail_lines
     entries = parse_entries("\n".join(lines[-tail_lines:] if tail_lines else lines))
+    if since_minutes:
+        limit = (now or datetime.now()) - timedelta(minutes=float(since_minutes))
+        entries = [e for e in entries if (parse_time(e["time"]) or datetime.min) >= limit]
     result = summarize(entries, text_filter, level, max_groups)
     result.update({"file": str(path), "modified": path.stat().st_mtime, "lines_read": min(len(lines), tail_lines or len(lines)),
                    "lines_total": len(lines), "tail_cut": cut})
     if not entries:
-        result["note"] = ("The log has no entries. Papyrus logging is off by default: set bEnableLogging=1 and "
-                          "bEnableTrace=1 under [Papyrus] in SkyrimCustom.ini, then reproduce the problem.")
+        result["note"] = ("No entries" + (f" in the last {since_minutes:g} minutes" if since_minutes else "") +
+                          ". Papyrus logging is off by default: set bEnableLogging=1 and "
+                          "bEnableTrace=1 under [Papyrus] in SkyrimCustom.ini, then reproduce the problem; the "
+                          "log is written as the game runs, so a script that never ran leaves no lines.")
     return result

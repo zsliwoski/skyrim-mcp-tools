@@ -119,7 +119,7 @@ def script_effect_subrecords(name, script_name, description='', kind='armor'):
 def create_script_effect(builder, target_plugin, editor_id, name, script_name, source, description='',
                          kind='armor', enchantment_editor_id=None, cost=0, rebuild=None, extra_effects=None,
                          duration=None, base_effect=None, drop_conditions=None, delivery=None,
-                         touch_range=TOUCH_RANGE):
+                         touch_range=TOUCH_RANGE, visuals_from=None, visuals=None):
     """Compile an ActiveMagicEffect script, add an MGEF that runs it and (unless enchantment_editor_id is
     ''), an ENCH wrapping it. The script is compiled first, so a compile error leaves the plugin untouched.
     extra_effects ([{effect, magnitude, area, duration}]) join the script effect in the ENCH; duration is
@@ -130,7 +130,11 @@ def create_script_effect(builder, target_plugin, editor_id, name, script_name, s
     delivery ('touch', 'aimed', 'ray' or 'self') makes a spell-style effect: it copies the matching vanilla
     effect (SPELL_EFFECT_BASES), sets the cast type for 'ray', uses weapon-style data and skips the ENCH
     unless enchantment_editor_id is given. 'touch' is a ray with a range check (touch_range units) added to
-    the script's OnEffectStart, because script effects do not work with touch-delivery spells."""
+    the script's OnEffectStart, because script effects do not work with touch-delivery spells.
+    visuals_from: a vanilla MGEF (e.g. FireDamageFFAimed) whose impact data, hit/casting art, shaders and light
+    are copied onto the effect (its projectile and explosion only for aimed delivery); visuals: {field: vanilla
+    editor ID} overrides, fields projectile, explosion, impact_data, hit_effect_art, casting_art, hit_shader,
+    enchant_shader, casting_light."""
     from tools.core.plugin_edit import resolve_target_path
     if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*', script_name):
         raise ValueError("script_name may contain only letters, digits and underscores")
@@ -179,6 +183,11 @@ def create_script_effect(builder, target_plugin, editor_id, name, script_name, s
             out['cast_type'] = 'concentration'
         if drop_conditions:
             out['dropped_conditions'] = record_tools.drop_conditions(path, editor_id, drop_conditions)['removed']
+    if visuals_from or visuals:
+        from tools.records import record_tools
+        out['visuals'] = record_tools.apply_visuals(
+            path, editor_id, Path(builder.data_dir) / 'Skyrim.esm', visuals_from, visuals,
+            aimed=delivery in (None, 'aimed'))['visuals']
     ench_id = editor_id + 'Ench' if enchantment_editor_id is None else enchantment_editor_id
     if ench_id:
         # the new MGEF is not in the builder's loaded model, so the ENCH needs a fresh one to resolve it

@@ -31,11 +31,14 @@ def ctda(function, value=0.0, op=0x00, param1=0):
     return ("CTDA", struct.pack("<B3xfH2xIIIIi", op, value, function, param1, 0, 0, 0, -1))
 
 
-def mgef(plugin, form_id, edid, name, cast=1, delivery=1, base_cost=1.0, archetype=0, flags=None, conditions=()):
+def mgef(plugin, form_id, edid, name, cast=1, delivery=1, base_cost=1.0, archetype=0, flags=None, conditions=(),
+         visuals=None):
     data = bytearray(MGEF_DATA)
     struct.pack_into("<f", data, 4, base_cost)
     struct.pack_into("<I", data, 64, archetype)
     struct.pack_into("<II", data, 80, cast, delivery)
+    for offset, value in (visuals or {}).items():
+        struct.pack_into("<I", data, offset, value)
     if flags is not None:
         struct.pack_into("<I", data, 0, flags)
     add(plugin, "MGEF", form_id, edid, [("FULL", z(name)), ("DATA", bytes(data)), *conditions])
@@ -117,6 +120,8 @@ def build(path):
     mgef(p, 0x10A7E3, "EnchFortifyDestructionConstantSelf", "Fortify Destruction", cast=0, delivery=0)
     mgef(p, 0x10A7E4, "ParalysisFFAimed", "Paralysis", cast=1, delivery=2, archetype=0x15)
     mgef(p, 0x10A7E5, "ParalysisFFSelfArea", "Paralysis", cast=1, delivery=0, archetype=0x15)
+    mgef(p, 0x10A7E6, "FireDamageFFAimed", "Firebolt", cast=1, delivery=2,
+         visuals={72: 0x12E84, 96: 0x1B211, 100: 0x1C2AF})
     effect = [("EFID", struct.pack("<I", 0x10A7E4)), ("EFIT", struct.pack("<fII", 0.0, 0, 5))]
 
     add(p, "ARMO", 0x0016B0, "ClothesCirclet01", [
@@ -132,6 +137,19 @@ def build(path):
         ("DATA", struct.pack("<IfH", 500, 8.0, 8)), ("EAMT", struct.pack("<H", 1000))])
 
     add(p, "EFSH", 0x0A7F2F, "MagicArmorEbonyFleshFXS", [("DATA", bytes(400))])
+
+    add(p, "MATT", 0x0A0001, "MaterialStone", [("HNAM", bytes(4))])
+    add(p, "MATT", 0x0A0002, "MaterialWood", [("HNAM", bytes(4))])
+    add(p, "MATT", 0x0A0003, "MaterialSkinMetal", [("HNAM", bytes(4))])
+    for n, edid in enumerate(("MAGFireImpactStone", "MAGFireImpactWood", "MAGFireImpactMetal")):
+        add(p, "IPCT", 0x0B0001 + n, edid, [
+            ("MODL", z("Effects\\Impact.nif")), ("MODT", bytes(12)), ("DATA", bytes(24)), ("DNAM", bytes(4)),
+            ("SNAM", bytes(4))])
+    add(p, "IPDS", 0x1C2AF, "MAGFirebolt01ImpactSet", [
+        ("PNAM", struct.pack("<II", 0x0A0001, 0x0B0001)), ("PNAM", struct.pack("<II", 0x0A0002, 0x0B0002)),
+        ("PNAM", struct.pack("<II", 0x0A0003, 0x0B0003))])
+    add(p, "PROJ", 0x12E84, "FireboltProjectile01", [
+        ("OBND", OBND), ("MODL", z("Magic\\Firebolt.nif")), ("MODT", bytes(12)), ("DATA", bytes(92))])
 
     add(p, "BOOK", 0x10F7F4, "Book1CheapHorkers", [
         ("OBND", OBND), ("FULL", z("Cheap Horkers")), ("DESC", z("Text.")),

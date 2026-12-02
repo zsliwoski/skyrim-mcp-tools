@@ -42,6 +42,15 @@ def test_missing_log_and_bad_level(log_dir):
         pl.read_log(log_dir, level="fatal")
 
 
+def test_since_minutes_drops_older_entries(log_dir):
+    from datetime import datetime
+    now = datetime(2026, 11, 23, 21, 0, 8)
+    assert pl.read_log(log_dir, since_minutes=1, now=now)["counts"] == {"error": 2, "warning": 1, "info": 2}
+    r = pl.read_log(log_dir, since_minutes=1 / 60, now=now)  # last second
+    assert r["counts"] == {"error": 0, "warning": 1, "info": 1}
+    assert "last" in pl.read_log(log_dir, since_minutes=1 / 60, now=datetime(2026, 11, 24))["note"]
+
+
 def test_empty_log_explains_logging_is_off(tmp_path):
     (tmp_path / "Papyrus.0.log").write_text("")
     assert "bEnableLogging" in pl.read_log(tmp_path)["note"]

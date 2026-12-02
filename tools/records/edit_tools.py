@@ -336,6 +336,41 @@ def patch_source(source, find, replace):
     return source.replace(find, replace)
 
 
+TRACE_MARK = ';@trace'
+_TRACE_DECL = re.compile(r'^(\s*)(?:\w+(?:\[\])?\s+)?(Function|Event)\s+(\w+)\s*\(.*?\)(.*)$', re.I)
+
+
+def trace_source(source, tag, remove=False):
+    """Source with a `Debug.Trace("<tag> <name>")` line after every event/function header (or without them).
+    Native and empty-bodied declarations are skipped; the lines carry a marker so they can be stripped again."""
+    out = []
+    for line in source.splitlines():
+        if remove:
+            if TRACE_MARK not in line:
+                out.append(line)
+            continue
+        out.append(line)
+        m = _TRACE_DECL.match(line)
+        if m and 'native' not in m.group(4).lower() and TRACE_MARK not in line:
+            out.append(f'{m.group(1)}\tDebug.Trace("{tag} {m.group(3)}") {TRACE_MARK}')
+    return '\n'.join(out) + '\n'
+
+
+def add_script_trace(path, script, tag=None, remove=False):
+    """Add (or strip) trace lines in a script's source and recompile it."""
+    psc = script_source_path(path, script)
+    if not psc.is_file():
+        raise ValueError(f"no source for {script}")
+    have = psc.read_text(encoding='cp1252')
+    tag = tag or f'TR_{script}'
+    if not remove and TRACE_MARK in have:
+        have = trace_source(have, tag, remove=True)
+    new = trace_source(have, tag, remove)
+    pex = compile_script(script, new, psc.parent.parent)
+    return {'script': script, 'pex': str(pex), 'tag': None if remove else tag,
+            'traces': 0 if remove else new.count(TRACE_MARK)}
+
+
 def edit_script(path, script, source=None, find=None, replace=None):
     """Read a script's source, or replace/patch it and recompile its .pex."""
     psc = script_source_path(path, script)

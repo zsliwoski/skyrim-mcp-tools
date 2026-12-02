@@ -324,13 +324,15 @@ def inspect_save(plugin: str = "", save: str = "", quest: str = "", list_saves: 
 
 @mcp.tool()
 def read_papyrus_log(filter: str = "", level: str = "", log: int = 0, tail_lines: int = 20000,
-                     max_groups: int = 40, list_logs: bool = False) -> dict:
+                     max_groups: int = 40, list_logs: bool = False, since_minutes: float = 0) -> dict:
     """Read Skyrim's Papyrus runtime log to see what failed in game, without changing anything.
 
     Repeated lines are folded into groups with a count, first/last time and an example stack, and common causes
     (empty property or alias, missing .pex, wrong cast) get a hint. `filter` is a case-insensitive substring
-    matched against the message and stack (use a script or plugin name); `level` is error, warning or info and
-    keeps that level and anything more severe; `log` 0 is the current session (Papyrus.0.log), 1 the previous.
+    matched against the message and stack (use a script or plugin name, or a Debug.Trace tag from
+    add_script_trace); `level` is error, warning or info and keeps that level and anything more severe; `log` 0
+    is the current session (Papyrus.0.log), 1 the previous. `since_minutes` keeps only entries from the last N
+    minutes (the game's clock is the PC clock), so a fresh test is not mixed with older ones.
     `list_logs` lists the files in the log folder instead. The folder is found under Documents\\My Games\\Skyrim
     Special Edition\\Logs\\Script, or set SKYRIM_LOG_DIR. Logging is off by default in the game: enable
     bEnableLogging and bEnableTrace under [Papyrus] in SkyrimCustom.ini.
@@ -343,7 +345,8 @@ def read_papyrus_log(filter: str = "", level: str = "", log: int = 0, tail_lines
     if list_logs:
         return {"folder": str(log_dir), "logs": pl.list_logs(log_dir)}
     try:
-        return pl.read_log(log_dir, filter or None, level or None, log, tail_lines, max_groups)
+        return pl.read_log(log_dir, filter or None, level or None, log, tail_lines, max_groups,
+                           since_minutes or None)
     except (FileNotFoundError, ValueError) as e:
         return {"error": str(e), "folder": str(log_dir)}
 
@@ -1126,7 +1129,8 @@ def create_script_effect(target_plugin: str, editor_id: str, name: str, script_n
                          description: str = "", kind: str = "armor", enchantment_editor_id: str | None = None,
                          cost: int = 0, extra_effects: list[dict] | None = None, duration: int | None = None,
                          base_effect: str | None = None, drop_conditions: list[int] | None = None,
-                         delivery: str | None = None, plugins: list[str] | None = None) -> dict:
+                         delivery: str | None = None, visuals_from: str | None = None,
+                         visuals: dict | None = None, plugins: list[str] | None = None) -> dict:
     """Create a magic effect driven by a Papyrus script, and an enchantment that uses it, in one call.
 
     source: the full script, starting `Scriptname <script_name> Extends ActiveMagicEffect`; it is compiled
@@ -1143,6 +1147,10 @@ def create_script_effect(target_plugin: str, editor_id: str, name: str, script_n
     delivery: "touch" (a short-range ray: the script gets a distance check, as touch spells do not work with
     script effects), "aimed", "ray" (concentration beam) or "self": makes an effect for a spell, scroll or
     staff by copying the matching vanilla spell effect (no ENCH unless enchantment_editor_id is given).
+    visuals_from: a vanilla MGEF such as "FireDamageFFAimed" whose impact data, hit/casting art, shaders and
+    light are copied (its projectile and explosion only when delivery is aimed). visuals: {field: vanilla
+    editor ID or 0} overrides: projectile, explosion, impact_data, hit_effect_art, casting_art, hit_shader,
+    enchant_shader, casting_light.
     """
     try:
         _auto_snapshot(target_plugin, "pre_script_effect")
@@ -1153,7 +1161,7 @@ def create_script_effect(target_plugin: str, editor_id: str, name: str, script_n
             return npc_builder(_with_target(plugins, target_plugin))
         res = run(npc_builder(_with_target(plugins, target_plugin)), target_plugin, editor_id, name, script_name,
                   source, description, kind, enchantment_editor_id, cost, rebuild, extra_effects, duration,
-                  base_effect, drop_conditions, delivery)
+                  base_effect, drop_conditions, delivery, visuals_from=visuals_from, visuals=visuals)
         _invalidate()
         return res
     except (ValueError, FileNotFoundError, KeyError) as e:
@@ -1315,6 +1323,49 @@ def create_spell_tome(target_plugin: str, editor_id: str, name: str, spell: str,
         return res
     except (ValueError, FileNotFoundError, KeyError) as e:
         return {"error": str(e)}
+
+
+@mcp.tool()
+def create_impact_reaction(target_plugin: str, prefix: str, groups: list[dict],
+                           source_set: str = "MAGFirebolt01ImpactSet", projectile_from: str | None = None,
+                           projectile_model: str | None = None, script_name: str | None = None,
+                           lifetime: float = 6.0) -> dict:
+    """Make a projectile react differently to each surface it hits (stone, wood, metal, flesh...).
+
+    Builds, in one call: a copy of a vanilla impact data set (every surface material gets its own IMPACT record)
+    whose records each spawn an invisible hazard for that material's group, one hazard per group, and (with
+    `projectile_from`) a cloned projectile. groups: ordered [{name, materials: [substrings of the material editor
+    ID such as "Stone", "Wood", "Skin"], item: vanilla editor ID or form ID to spawn, optional}]; the first match
+    wins and materials that match none go to the LAST group, so make it the catch-all ("Other", materials []).
+    When any group has an `item`, a script (`script_name`, default <prefix>_Haz) is compiled and attached to every
+    hazard and places that group's item at the impact. Without items the hazards are bare: attach your own script
+    with attach_script (HAZD is supported). No SKSE needed. projectile_from: a vanilla PROJ to clone (e.g.
+    "FireboltProjectile01"); projectile_model: its model, e.g. "Clutter\\\\Wine\\\\WineBottle01AEmpty.nif".
+    Returns impact_set, projectile and hazard form IDs: wire them into a script effect with
+    create_script_effect(delivery="aimed") then edit_record fields `impact_data` and `projectile` (and
+    archetype 1, actor_value 4294967295). The spell needs only that one aimed effect: script effects start only
+    when an actor is hit, but the impact still happens on walls and ground. See skyrim-impact-reactions.
+    """
+    def run():
+        from tools.records.impact import create_impact_reaction as build
+        _auto_snapshot(target_plugin, "pre_impact_reaction")
+        res = build(OUTPUT_DIR, DATA_DIR, target_plugin, prefix, groups, source_set, projectile_from,
+                    projectile_model, script_name, lifetime)
+        _invalidate()
+        return res
+    return _guarded(run)
+
+
+@mcp.tool()
+def add_script_trace(plugin: str, script: str, tag: str | None = None, remove: bool = False) -> dict:
+    """Add (or remove) a Debug.Trace line at the start of every event and function of a script, then recompile.
+
+    Use it first when a script "does nothing": after reproducing in game, read_papyrus_log(filter="<tag>",
+    since_minutes=5) shows which handlers ran. Each line reads `<tag> <Event or Function>`; tag defaults to
+    `TR_<script>`. remove=true strips the lines it added. Reinstall afterwards (install_plugin).
+    """
+    from tools.records.edit_tools import add_script_trace as run
+    return _guarded(lambda: run(_out_path(plugin), script, tag, remove))
 
 
 @mcp.tool()
@@ -1622,7 +1673,8 @@ def create_spell_set(target_plugin: str, prefix: str, name: str, script_name: st
                      tomes: bool = True, scroll: bool = True, staff: bool = True,
                      staff_source: str = "StaffParalyze", staff_charge: int = 3000, cell: str | None = None,
                      x: float = 0.0, y: float = 0.0, z: float = 0.0, spacing: float = 30.0,
-                     clearance: float = 25.0, radius: float = 300.0, plugins: list[str] | None = None) -> dict:
+                     clearance: float = 25.0, radius: float = 300.0, visuals_from: str | None = None,
+                     visuals: dict | None = None, plugins: list[str] | None = None) -> dict:
     """Build a spell family from one Papyrus effect script in a single call.
 
     Creates a script effect per delivery, a spell per variant (touch is a short-range ray; bolt, ray, burst, nova; default all),
@@ -1631,13 +1683,15 @@ def create_spell_set(target_plugin: str, prefix: str, name: str, script_name: st
     variant to its mana cost ({"ray": 40}); tome_texts maps a variant to the book body. Editor IDs derive from
     prefix: <prefix>TouchSpell, <prefix>TouchTome, <prefix>Scroll, <prefix>Staff... A snapshot is taken first.
     Concentration (ray) and self-area (nova) behaviour should be checked in game. See the skyrim-enchantments skill.
+    visuals_from: a vanilla MGEF such as "FireDamageFFAimed" whose impact data and hit/casting art every effect
+    copies (the projectile and explosion only on the aimed effect); visuals: {field: vanilla editor ID} overrides.
     """
     try:
         _auto_snapshot(target_plugin, "pre_spell_set")
         from tools.records.spell_set import create_spell_set as run
         return run(_refresher(plugins, target_plugin), target_plugin, prefix, name, script_name, source,
                    description, variants, duration, magnitude, costs, tome_texts, tomes, scroll, staff,
-                   staff_source, staff_charge, cell, x, y, z, spacing, clearance, radius)
+                   staff_source, staff_charge, cell, x, y, z, spacing, clearance, radius, visuals_from, visuals)
     except (ValueError, FileNotFoundError, KeyError) as e:
         return {"error": str(e)}
     finally:
@@ -2234,7 +2288,9 @@ def generate_seq(plugin: str | list[str], install: bool = False, remove: bool = 
 def validate_plugin(plugin: str) -> dict:
     """Check an output plugin before testing: masters present, duplicate editor IDs, form IDs in range,
     own-record references, compiled .pex for every attached script, objective alias targets, a current
-    SEQ file for start-game quests, and whether the Data folder copy matches the output copy.
+    SEQ file for start-game quests, and whether the Data folder copy matches the output copy. Also flags
+    hazards with no MODL (never spawn), hazards with no script or spell, and script effects self-delivered
+    inside aimed or touch spells.
     """
     from tools.records.maintenance import validate
     try:

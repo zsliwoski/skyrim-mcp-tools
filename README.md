@@ -70,7 +70,8 @@ what a plan needs, and see the `skyrim-skse-scripting` skill.
 - `get_script` – decompile `.pex` scripts to pseudo-source
 - `api_get`, `api_search`, `api_status` – look up Papyrus functions and events (see the API database section)
 - `detect_skse` – report whether SKSE is installed, whether the compiler can see its sources, and which output scripts use it
-- `read_papyrus_log` – summarize the game's `Papyrus.0.log` (repeats folded, causes hinted; filter by script, level or previous session). Set `SKYRIM_LOG_DIR` if the log isn't under `Documents\My Games\Skyrim Special Edition\Logs\Script`
+- `create_impact_reaction` – per-surface impact hazards, impact set and optional projectile clone; `add_script_trace` – add/remove a Debug.Trace per script event.
+- `read_papyrus_log` – summarize the game's `Papyrus.0.log` (repeats folded, causes hinted; filter by script, level, `since_minutes` or previous session). Set `SKYRIM_LOG_DIR` if the log isn't under `Documents\My Games\Skyrim Special Edition\Logs\Script`
 - `inspect_save` – check a Skyrim SE save for a plugin: was it in the load order, and does each of its quests have saved state and which stages it reached (`list_saves` lists recent saves). Set `SKYRIM_SAVES_DIR` to override the folder. Needs the `lz4` package
 - `search_forms`, `search_cells`, `search_references`, `get_cell_contents`, `get_record`
 - `get_npc_face`, `read_book`, `list_book_models`, `list_texts`, `audit_dialogue_length`, `list_conditions`
@@ -192,7 +193,7 @@ embeddings).
   `migrate_plugin` / `plugin_status` (ordered `NNNN_name.py` migrations with `apply(ctx)` in
   `output/<Plugin>/migrations/`, a hashed `ledger.json`, snapshot and rollback per migration) and `attach_script`
   (script properties filled by editor ID; `check_script` warns on hardcoded `GetFormFromFile` IDs)
-- `validate_plugin` (also warns about zero-cost enchantments and old header versions), `audit_plugin`, and
+- `validate_plugin` (also warns about zero-cost enchantments, old header versions, hazards without a model or script, and self-delivered script effects in aimed/touch spells), `audit_plugin`, and
   `audit_voice` (per-NPC voice type, recorded lines and combat lines; `audit_plugin` includes its warnings)
 - `install_plugin` (copy to Data, with dry run), `deploy_plugin` (validate, then `mode` "package", "install" or
   "both" for zip plus install; can remove stale loose copies) and

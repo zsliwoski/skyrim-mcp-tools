@@ -157,6 +157,45 @@ def ref_persistent(plugin, recs, ref, data_dir=None):
     return master_ref_flags(master).get(ref & 0xFFFFFF)
 
 
+def magic_warnings(recs, own):
+    """Own magic records that load fine but can never work in game: a hazard with no model (never spawns), an
+    impact record's hazard that has no script and no spell (does nothing), and a script effect that is self-delivered
+    inside an aimed or touch spell (its script runs at cast time, or never, instead of at the target)."""
+    out = []
+    mine = [r for r in recs if hi(r.form_id.value) == own]
+    by_id = {r.form_id.value: r for r in mine}
+    for r in mine:
+        if r.signature == 'HAZD' and r.get_subrecord('MODL') is None:
+            out.append(f"hazard {r.editor_id} has no MODL, so the engine never spawns it; vanilla uses "
+                       "Effects\\FXEmptyObject.nif for an invisible one")
+    hazards = {struct.unpack('<I', bytes(s.data))[0] for r in mine if r.signature == 'IPCT'
+               for s in r.get_subrecords('NAM2') if len(s.data) == 4}
+    for fid in sorted(hazards):
+        h = by_id.get(fid)
+        data = h.get_subrecord('DATA') if h is not None else None
+        if h is not None and h.get_subrecord('VMAD') is None and data is not None and len(data.data) >= 28 \
+                and not struct.unpack_from('<I', bytes(data.data), 24)[0]:
+            out.append(f"hazard {h.editor_id} is spawned by an impact record but has no script and no spell, "
+                       "so it does nothing (attach_script, or create_impact_reaction with items)")
+    for r in mine:
+        spit = r.get_subrecord('SPIT') if r.signature == 'SPEL' else None
+        if spit is None or len(spit.data) < 24:
+            continue
+        delivery = struct.unpack_from('<I', bytes(spit.data), 20)[0]
+        if delivery not in (1, 2):  # touch, aimed
+            continue
+        for s in r.get_subrecords('EFID'):
+            m = by_id.get(struct.unpack('<I', bytes(s.data))[0]) if len(s.data) == 4 else None
+            d = m.get_subrecord('DATA') if m is not None and m.signature == 'MGEF' else None
+            if d is not None and len(d.data) >= 88 and struct.unpack_from('<I', bytes(d.data), 64)[0] == 1 \
+                    and struct.unpack_from('<I', bytes(d.data), 84)[0] == 0:
+                out.append(f"spell {r.editor_id} is {'touch' if delivery == 1 else 'aimed'} but its script effect "
+                           f"{m.editor_id} is self-delivered, so its script runs at the wrong moment (or only "
+                           "when an actor is hit); make the effect the same delivery, or give the caster a "
+                           "separate self spell")
+    return out
+
+
 def validate(path, data_dir=None):
     """Static checks that catch the usual in-game failures. Returns {'errors': [...], 'warnings': [...]}."""
     path = Path(path)
@@ -275,6 +314,7 @@ def validate(path, data_dir=None):
                 and struct.unpack('<I', bytes(name.data))[0] in enchanted:
             warnings.append(f"placed enchanted weapon {enchanted[struct.unpack('<I', bytes(name.data))[0]]} "
                             f"({r.form_id.value:08X}) has no XCHG, so it spawns uncharged; use place_item")
+    warnings.extend(magic_warnings(recs, own))
     from tools.books.lore import lint_plugin
     for issue in lint_plugin(path, limit=20):
         warnings.append(f"lore: {issue['record']} {issue['sig']}: '{issue['match']}' - {issue['suggestion']}")

@@ -12,7 +12,13 @@ from tools.records.maintenance import all_records
 MGEF_DATA_FIELDS = {0: 'flags', 4: 'base cost', 8: 'associated item', 12: 'magic skill', 16: 'resist value',
                     24: 'casting light', 32: 'hit shader', 36: 'enchant shader', 64: 'archetype',
                     68: 'actor value', 72: 'projectile', 76: 'explosion', 80: 'cast type', 84: 'delivery',
-                    96: 'casting art'}
+                    92: 'casting art', 96: 'hit effect art', 100: 'impact data'}
+
+# MGEF DATA form-ID fields (offsets match tools.records.fields) that make up an effect's look
+VISUAL_FIELDS = ('casting_light', 'hit_shader', 'enchant_shader', 'projectile', 'explosion', 'casting_art',
+                 'hit_effect_art', 'impact_data')
+# a projectile or explosion only suits an effect delivered like its source (aimed)
+AIMED_ONLY_VISUALS = ('projectile', 'explosion')
 
 
 def _hex(data, limit=64):
@@ -148,6 +154,36 @@ def set_fields(path, record, values):
     plugin.modified = True
     plugin.save(str(path))
     return {'record': record, 'set': values}
+
+
+def apply_visuals(path, record, source_path, visuals_from=None, visuals=None, aimed=True):
+    """Set the look of an own MGEF (impact data, hit/casting art, shaders, light, projectile, explosion).
+
+    visuals_from: a Skyrim.esm MGEF whose visual fields are copied (e.g. FireDamageFFAimed). visuals: {field:
+    Skyrim.esm editor ID or 0 to clear} applied on top; fields are VISUAL_FIELDS. aimed=False skips the
+    projectile and explosion of visuals_from (explicit visuals always apply). Skyrim.esm must be the first master."""
+    from tools.records.fields import FIELDS
+    table = FIELDS[('MGEF', 'DATA')]
+    visuals = dict(visuals or {})
+    bad = [f for f in visuals if f not in VISUAL_FIELDS]
+    if bad:
+        raise ValueError(f"unknown visual field {bad[0]!r}; use {list(VISUAL_FIELDS)}")
+    source = Plugin.load(str(source_path))
+    if source.header.masters:
+        raise ValueError(f"{Path(source_path).name} must have no masters of its own")
+    values = {}
+    if visuals_from:
+        src = find_any(source, visuals_from)
+        if src.signature != 'MGEF':
+            raise ValueError(f"{visuals_from} is a {src.signature}, not an MGEF")
+        data = bytes(src.get_subrecord('DATA').data)
+        for f in VISUAL_FIELDS:
+            if aimed or f not in AIMED_ONLY_VISUALS:
+                values[f] = struct.unpack_from('<I', data, table[f][0])[0]
+    for f, ident in visuals.items():
+        values[f] = 0 if ident in (0, '0', '', None) else find_any(source, ident).form_id.value
+    set_fields(path, record, values)
+    return {'record': record, 'visuals': {f: f"{v:08X}" for f, v in values.items()}}
 
 
 def drop_conditions(path, record, indexes):
