@@ -1,5 +1,7 @@
 # skyrim-mcp-tools
 
+[![M8ven Verified](https://m8ven.ai/badge/mcp/zsliwoski-skyrim-mcp-tools-8yg2yn?variant=verified&v=e8dfc5b06132f3d2821a3d5cc4d4cb49)](https://m8ven.ai/mcp/zsliwoski-skyrim-mcp-tools-8yg2yn?s=readme)
+
 An [MCP](https://modelcontextprotocol.io) server that lets an AI assistant read, author and maintain
 **Skyrim Special Edition** plugins (`.esp`). It can inspect vanilla and modded data (NPCs, quests,
 dialogue, Papyrus scripts, cells) and build new content: NPCs, quests, dialogue, books, items, cells
