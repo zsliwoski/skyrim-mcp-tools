@@ -12,7 +12,7 @@ jobs:
       matrix:
         group:
           - name: core
-            paths: tests/test_unit.py tests/test_books.py tests/test_edit_tools.py tests/test_maintenance.py tests/test_radiant.py             tests/test_radiant_story.py tests/test_maintenance_more.py tests/test_migrate_more.py tests/test_books_more.py tests/test_cells_more.py tests/test_quest_model.py tests/test_lore_cli.py tests/test_papyrus_api_cli.py tests/test_mediawiki.py tests/test_voice_audit.py tests/test_talking_object.py tests/test_papyrus_log.py tests/test_loot_records.py tests/test_world_records.py tests/test_gear_schedule.py tests/test_asset_voice.py
+            paths: tests/test_unit.py tests/test_books.py tests/test_edit_tools.py tests/test_maintenance.py tests/test_radiant.py             tests/test_radiant_story.py tests/test_maintenance_more.py tests/test_migrate_more.py tests/test_books_more.py tests/test_cells_more.py tests/test_quest_model.py tests/test_lore_cli.py tests/test_papyrus_api_cli.py tests/test_mediawiki.py tests/test_voice_audit.py tests/test_talking_object.py tests/test_papyrus_log.py tests/test_loot_records.py tests/test_world_records.py tests/test_gear_schedule.py tests/test_asset_voice.py tests/test_worldspace.py tests/test_lifecycle.py tests/test_server_wrappers.py
           - name: spells
             paths: tests/test_enchant.py tests/test_spell.py tests/test_spell_set.py
           - name: authoring

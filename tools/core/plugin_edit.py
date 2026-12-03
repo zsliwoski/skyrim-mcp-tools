@@ -123,6 +123,21 @@ def plugin_files(path, regen_seq=True):
                       if f.is_file() and f.suffix.lower() != '.bak'
                       and path.name.lower() in (p.lower() for p in f.relative_to(base).parts)]
     seen = {f.resolve() for f in files}
+    # terrain LOD generated for the plugin's worldspaces (generate_terrain_lod)
+    for rec in Plugin.load(str(path)).records:
+        if rec.signature != 'WRLD' or not rec.editor_id:
+            continue
+        ws = rec.editor_id.lower()
+        for top, ext in (('Meshes', None), ('Textures', None), ('LODSettings', f"{ws}.lod")):
+            root = base / top
+            if not root.is_dir():
+                continue
+            if ext:
+                files += [f for f in root.iterdir() if f.is_file() and f.name.lower() == ext]
+            else:
+                files += [f for d in root.glob('Terrain/*') if d.is_dir() and d.name.lower() == ws
+                          for f in d.rglob('*') if f.is_file()]
+    seen |= {f.resolve() for f in files}
     files += [f for f in referenced_assets(path) if f.resolve() not in seen]
     stem = re.sub(r'[^A-Za-z0-9]', '', path.stem)[:16]
     scripts = {}

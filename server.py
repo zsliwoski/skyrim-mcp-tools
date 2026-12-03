@@ -20,7 +20,7 @@ WRITE_TOOLS = {
     'add_follower_controls',
     'create_faction', 'create_package', 'write_npc_plugin', 'create_npc',
     'edit_npc', 'add_fetch_quest', 'add_kill_quest', 'add_plant_quest', 'add_radiant_quest', 'add_quest',
-    'clone_record', 'clone_records', 'create_cell', 'copy_cell_navmesh', 'make_reference_persistent',
+    'clone_record', 'clone_records', 'create_cell', 'create_worldspace', 'scatter_objects', 'generate_worldspace_navmesh', 'copy_cell_navmesh', 'make_reference_persistent',
     'snapshot_plugin',
     'restore_snapshot', 'install_plugin', 'edit_text', 'edit_condition', 'edit_script', 'edit_npc_face',
     'paint_npc_face', 'edit_record', 'package_plugin', 'place_item', 'edit_texts', 'edit_book',
@@ -410,7 +410,7 @@ def search_references(base: str, worldspace: str | None = None, cell: str | None
 
     base: editor ID, name or form ID of the base object. Narrow with worldspace (e.g. Tamriel) or cell,
     and/or x, y, radius (game units); results sort by distance to x, y. Each hit gives the reference ID,
-    plugin, worldspace, cell, grid and position, ready to use as placement coordinates.
+    plugin, worldspace, cell, grid, position, rotation (radians) and scale, ready to use as placement coordinates.
     """
     from tools.cells.ref_search import search_references as run
     try:
@@ -1781,6 +1781,147 @@ def create_cell(target_plugin: str, editor_id: str, name: str | None = None, sou
                   copy_navmesh)
         _invalidate()
         return res
+    except (ValueError, FileNotFoundError) as e:
+        return {"error": str(e)}
+
+
+@mcp.tool()
+def create_worldspace(target_plugin: str, editor_id: str, name: str, cells_x: int = 8, cells_y: int | None = None,
+                      seed: int = 1, amplitude: float = 6000.0, feature_cells: float = 3.0,
+                      heightmap: str | None = None, island: bool = False, snow_line: float = 4200.0,
+                      base_height: float = 0.0, plugins: list[str] | None = None) -> dict:
+    """Create a new exterior worldspace with generated terrain in target_plugin (the plugin is made if missing).
+
+    The terrain is Perlin noise (seed, amplitude = peak height in units, feature_cells = size of the largest
+    hills in cells), or a grey-scale image at `heightmap` (black = below sea level, white = amplitude) resampled
+    to cells_x by cells_y (1-64 each, 4096 units per cell). base_height is added to every height (sea level is 0,
+    so a negative value such as -2000 sinks valleys under water; cells with terrain below 0 get water).
+    With island (off by default) the outer edges become a flat sea floor, so cells there look like flat tiles.
+    Textures use height, slope, curvature and seeded noise (beach, grass, meadow, dirt, tundra, rock, snow above
+    snow_line). Cells are numbered from 0,0; enter with `cow <editor_id> 0 0`. No LOD, navmesh, regions or
+    placed objects are generated.
+    """
+    from tools.cells.worldspace import create_worldspace as run
+    try:
+        _auto_snapshot(target_plugin, "pre_worldspace")
+        res = run(npc_builder(plugins), target_plugin, editor_id, name, cells_x, cells_y, seed, amplitude,
+                  feature_cells, heightmap, island, snow_line, base_height=base_height)
+        _invalidate()
+        return res
+    except (ValueError, FileNotFoundError) as e:
+        return {"error": str(e)}
+
+
+@mcp.tool()
+def generate_terrain_lod(target_plugin: str, worldspace: str, plugins: list[str] | None = None) -> dict:
+    """Generate terrain LOD for a worldspace in target_plugin (such as one made by create_worldspace).
+
+    Reads the heights and texture blending back from the plugin's LAND records and writes, next to the plugin,
+    Meshes/Terrain/<worldspace>/*.btr, Textures/Terrain/<worldspace>/*.dds (diffuse and _n normal) for LOD levels
+    4, 8, 16 and 32, plus LODSettings/<worldspace>.lod. package_plugin and install_plugin ship these files.
+    Terrain only: no object, tree or water LOD. Run again after changing the terrain.
+    """
+    from tools.cells.terrain_lod import generate_terrain_lod as run
+    try:
+        return run(npc_builder(plugins), target_plugin, worldspace)
+    except (ValueError, FileNotFoundError) as e:
+        return {"error": str(e)}
+
+
+@mcp.tool()
+def inspect_asset(source: str, words: int = 64, offset: int = 0) -> dict:
+    """Decode a game or output file given its Data-relative path (loose, or inside any Data BSA).
+
+    .btt (tree LOD chunk), .lst (tree LOD type list), .lod (LODSettings) and .dds are parsed into fields; any
+    other file (.btr, NVNM dumps, unknown formats) gets an annotated dword/float dump of `words` dwords from
+    `offset`. Use it to learn a vanilla binary format before writing a generator (see skyrim-lod-formats).
+    """
+    from tools.cells.world_inspect import inspect_asset as run
+    return _guarded(lambda: run(OUTPUT_DIR, DATA_DIR, source, words, offset))
+
+
+@mcp.tool()
+def list_landscape_textures(query: str | None = None, grass_only: bool = False, limit: int = 100,
+                            plugins: list[str] | None = None) -> list[dict] | dict:
+    """List LTEX landscape textures: editor ID, form ID and how many grass records (GNAM) each grows.
+
+    NoGrass variants have none. query is an editor-ID substring; grass_only keeps textures that grow grass. Use
+    the editor IDs in LAND_TEXTURES (tools/cells/worldspace.py) or to remap LAND layers (see skyrim-landscape-textures).
+    """
+    from tools.cells.world_inspect import list_landscape_textures as run
+    return _guarded(lambda: run(npc_builder(plugins), query, grass_only, limit))
+
+
+@mcp.tool()
+def render_worldspace(target_plugin: str, worldspace: str, out: str | None = None, scale: int = 4,
+                      textures: bool = True, objects: bool = True, plugins: list[str] | None = None) -> dict:
+    """Render a generated worldspace to a top-down PNG (north up) and return stats, to check it before launching Skyrim.
+
+    The image is hillshaded landscape colour (from the LAND texture layers) with water tinted blue and one dot per
+    placed object (green tree, brown dead tree, grey rock, yellow plant). Stats: height range, water fraction,
+    object counts and object counts per slope band. Written to output/<worldspace>_preview.png unless out is given.
+    """
+    from tools.cells.world_inspect import render_worldspace as run
+    return _guarded(lambda: run(npc_builder(plugins), target_plugin, worldspace, out, scale, textures, objects))
+
+
+@mcp.tool()
+def scatter_objects(target_plugin: str, worldspace: str, seed: int = 1, snow_line: float = 2000.0,
+                    density: float = 1.0, layers: list[dict] | None = None,
+                    plugins: list[str] | None = None) -> dict:
+    """Place trees, rocks, shrubs and flowers over a generated worldspace by terrain height and slope.
+
+    Reads the heights from the worldspace's LAND records. Default layers (placed in order, each keeping clear of the
+    earlier ones): boulders and small rocks (any slope, snowy variants high up), pine and aspen forests (gentle
+    slopes, patchy via a noise field, pines turn snowy near snow_line), shrubs/ferns and flowers. density scales every
+    layer's chance. Re-running replaces what an earlier run placed from the same base records, so another seed
+    gives a new layout. layers overrides the defaults: a list of {name, bases: [editor IDs], snow_bases, snow_from
+    (fraction of snow_line), spacing, chance, cluster 0-1, min_height, max_height (units, or a fraction of snow_line
+    when <= 1.5), min_slope, max_slope (degrees), scale: [lo, hi], radius, sink, align 0-1 (how far the object leans
+    to the ground normal), vigor (thinner where the health field is low), barren (denser where it is low),
+    dead_bases / dead_snow_bases (used where health is low)}. Pines and aspens thin out and pines turn dead in
+    unhealthy areas. Run generate_worldspace_navmesh afterwards so the navmesh leaves gaps around them, and
+    generate_tree_lod to give the placed trees distant billboards.
+    """
+    from tools.cells.world_features import scatter_objects as run
+    try:
+        layer_list = None if layers is None else [dict(l, scale=tuple(l['scale'])) if 'scale' in l else l
+                                                  for l in layers]
+        return run(npc_builder(plugins), target_plugin, worldspace, seed, snow_line, layer_list, density)
+    except (ValueError, FileNotFoundError, KeyError) as e:
+        return {"error": str(e)}
+
+
+@mcp.tool()
+def generate_tree_lod(target_plugin: str, worldspace: str, plugins: list[str] | None = None) -> dict:
+    """Generate tree LOD for the trees placed in a worldspace (run after scatter_objects).
+
+    Writes Meshes/Terrain/<worldspace>/Trees/*.btt and .lst, Textures/Terrain/<worldspace>/Trees/<worldspace>TreeLOD.dds
+    and LODSettings/<worldspace>.lod next to the plugin. The billboard atlas and type list are copied from the
+    game's own Tamriel tree LOD, so only vanilla pine and aspen types get a billboard. Package the plugin again
+    afterwards; run it again after changing the trees.
+    """
+    from tools.cells.tree_lod import generate_tree_lod as run
+    try:
+        return run(npc_builder(plugins), target_plugin, worldspace)
+    except (ValueError, FileNotFoundError) as e:
+        return {"error": str(e)}
+
+
+@mcp.tool()
+def generate_worldspace_navmesh(target_plugin: str, worldspace: str, max_slope: float = 50.0,
+                                water_level: float = 0.0, avoid_objects: bool = True,
+                                plugins: list[str] | None = None) -> dict:
+    """Generate a navmesh for every exterior cell of a worldspace from its terrain (such as one from create_worldspace).
+
+    Each cell gets one NAVM of the terrain triangles that are walkable: no steeper than max_slope degrees, above
+    water_level, and (avoid_objects) not under rocks or full-size trees placed in the cell. Triangle edges on cell
+    borders are linked to the neighbouring cell's navmesh. Replaces navmeshes from an earlier run, so run it after
+    scatter_objects. No NAVI record is written and the result has not been verified in game.
+    """
+    from tools.cells.world_features import generate_navmesh as run
+    try:
+        return run(npc_builder(plugins), target_plugin, worldspace, max_slope, water_level, avoid_objects)
     except (ValueError, FileNotFoundError) as e:
         return {"error": str(e)}
 

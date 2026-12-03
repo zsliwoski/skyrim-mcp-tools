@@ -62,6 +62,9 @@ def search_references(builder, base, worldspace=None, cell=None, x=None, y=None,
                                                                 (c.full_name or '').lower())):
                 continue
             px, py, pz = struct.unpack_from('<3f', bytes(data.data))
+            rot = struct.unpack_from('<3f', bytes(data.data), 12) if len(data.data) >= 24 else (0.0, 0.0, 0.0)
+            xscl = item.get_subrecord('XSCL')
+            scale = struct.unpack_from('<f', bytes(xscl.data))[0] if xscl is not None else 1.0
             if x is not None and y is not None and radius is not None \
                     and (px - x) ** 2 + (py - y) ** 2 > radius ** 2:
                 continue
@@ -72,7 +75,8 @@ def search_references(builder, base, worldspace=None, cell=None, x=None, y=None,
             out.append({'ref': f"{item.form_id.value & 0xFFFFFF:06X}", 'signature': item.signature,
                         'editor_id': item.editor_id, 'base': brec.editor_id, 'plugin': plugin.file_path.name,
                         'worldspace': world_id, 'cell': (c.editor_id or c.full_name) if c is not None else None,
-                        'grid': grid, 'x': round(px, 1), 'y': round(py, 1), 'z': round(pz, 1)})
+                        'grid': grid, 'x': round(px, 1), 'y': round(py, 1), 'z': round(pz, 1),
+                        'rot': [round(v, 4) for v in rot], 'scale': round(scale, 3)})
 
     visit.prev = visit.cell = None
     for pl in _plugins(m):

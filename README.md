@@ -109,6 +109,16 @@ what a plan needs, and see the `skyrim-skse-scripting` skill.
   and `find_free_spots` take `target_plugin` to include the plugin you are authoring
   (`list_records(plugin, signature="CELL")` lists its cells)
 - Books: `edit_book` (text and in-world model)
+- Generated worldspaces: `create_worldspace` (Perlin or heightmap terrain with slope, height and curvature texturing),
+  `scatter_objects` (trees, dead trees by area health, rocks and plants aligned to the ground),
+  `generate_worldspace_navmesh`, `generate_terrain_lod`, `generate_tree_lod`, `render_worldspace` (top-down preview PNG
+  with object stats), `inspect_asset` (decode `.btt`, `.lst`, `.lod`, `.dds` or dump any asset, from output, Data or
+  the BSAs) and `list_landscape_textures` (which LTEX grow grass). `search_references` also returns each placement's
+  rotation and scale. See the `skyrim-worldspace-generation`, `skyrim-lod-formats` and `skyrim-landscape-textures`
+  skills. Tree LOD reuses Bethesda's Tamriel atlas, so a package that contains it must not be redistributed.
+- `run_tool.py` calls any server tool from the command line with the current code, for tools added after the MCP
+  server started: `python run_tool.py render_worldspace target_plugin=NoiseLand.esp worldspace=NoiseLand`
+  (`--list` lists the tools; arguments are `key=value` pairs, a JSON object or `--file`).
 - `create_shader`, `create_unique_item` (clone an item with its own name, enchantment and full charge),
   `item_console_commands` (`player.additem` / `player.addspell` lines for a plugin's items; filter with `query` and `sections`)
 
@@ -339,16 +349,22 @@ way (core, spells, authoring); add new test files to a group in the workflow.
 python -m pytest --cov=tools --cov-report=term-missing
 ```
 
-The full suite (441 tests, about 5 minutes) covers **90%** of `tools/` (8,722 statements, 873 missed), and every
-module is at 75% or higher. Coverage was measured with the fixture master, so it needs no game files.
+The full suite (562 tests, about 7 minutes with coverage) covers **89%** of `tools/` (12,416 statements, 1,375
+missed). Coverage was measured with the real game files for the `game` tests (the worldspace pipeline test needs
+them and is skipped in CI); everything else runs against the fixture master. Every tool registered in `server.py`
+now has at least one test that calls it, though several (`create_scroll`, `create_spell_tome`, `create_projectile`,
+`place_items`, `copy_cell_navmesh`, `copy_subrecords`, `add_quest`, `edit_script`, `add_script_trace`) are only
+exercised on their error paths in `tests/test_server_wrappers.py`; their builders are covered by other tests.
+`reload_tools` is run in a subprocess because reloading re-creates the exception classes other tests rely on.
 
 | Area | Coverage |
 |---|---|
-| `tools/records` | 83–99% (`maintenance` 97%, `migrate` 99%, `edit_tools` 83%) |
+| `tools/records` | 47–99% (`maintenance` 97%, `migrate` 99%, `edit_tools` 83%, `impact` 47%) |
 | `tools/quests` | 75–99% (`quest_edit` 75%, `quest_builder` 86%, builders 94–99%) |
 | `tools/npcs` | 86–100% (`npc_builder` 88%, `facegen` 86%) |
 | `tools/core` | 79–98% (`nif_tools` 79%, `plugin_edit` 80%, `quest_model` 98%) |
-| `tools/cells`, `tools/books` | 89–100% |
+| `tools/cells` | 68–100% (worldspace, LOD and scatter modules 92–97%, `world_inspect` 68%) |
+| `tools/books` | 89–100% |
 | `tools/papyrus`, `tools/papyrus_api` | 78–100% (`pex_tools` 78%) |
 | `tools/knowledge`, `tools/lore`, `tools/dialogue` | 83–100% |
 

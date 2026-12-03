@@ -23,7 +23,7 @@ EXPECTED_TOOLS = {
     "add_kill_quest", "add_plant_quest", "add_quest", "clone_record", "snapshot_plugin", "list_snapshots",
     "restore_snapshot", "install_plugin", "validate_plugin", "quest_console_commands", "make_reference_persistent",
     "list_texts", "edit_text", "edit_texts", "audit_dialogue_length", "list_book_models", "read_book", "edit_book", "lint_text", "list_conditions", "edit_condition", "edit_script", "diff_plugin",
-    "audit_plugin", "audit_voice", "create_talking_object", "create_cell", "copy_cell_navmesh", "add_radiant_quest", "clone_records", "place_item", "get_cell_contents",
+    "audit_plugin", "audit_voice", "create_talking_object", "create_cell", "create_worldspace", "generate_terrain_lod", "generate_tree_lod", "inspect_asset", "list_landscape_textures", "render_worldspace", "scatter_objects", "generate_worldspace_navmesh", "copy_cell_navmesh", "add_radiant_quest", "clone_records", "place_item", "get_cell_contents",
         "create_enchantment", "create_script_effect", "enchant_item", "create_spell", "create_script",
         "create_impact_reaction", "create_projectile", "add_script_trace", "describe_mesh", "scale_mesh",
         "search_models", "create_shader", "create_unique_item", "deploy_plugin", "item_console_commands",
