@@ -38,10 +38,49 @@ _write_lock = threading.RLock()
 _register_tool = mcp.tool
 
 
-def _tool(*args, **kwargs):
-    register = _register_tool(*args, **kwargs)
+READ_ONLY_TOOLS = {
+    'search_npcs', 'get_npc', 'get_npc_dialogue', 'search_quests', 'get_quest', 'get_quest_structure',
+    'get_script', 'detect_skse', 'inspect_save', 'read_papyrus_log', 'search_forms', 'search_cells',
+    'search_references', 'describe_npc_fields', 'get_npc_draft', 'validate_npc_draft', 'describe_mesh',
+    'search_models', 'item_console_commands', 'enchantment_test_plan', 'check_script', 'resolve_form',
+    'get_cell_contents', 'find_free_spots', 'inspect_asset', 'list_landscape_textures', 'list_snapshots',
+    'check_save_compat', 'plugin_status', 'validate_plugin', 'quest_console_commands', 'list_texts',
+    'audit_dialogue_length', 'list_book_models', 'read_book', 'lore_search', 'lore_get', 'lore_status',
+    'api_search', 'api_get', 'api_status', 'lint_text', 'list_conditions', 'diff_plugin', 'audit_plugin',
+    'audit_voice', 'get_npc_face', 'diff_records', 'list_records', 'find_dependents', 'get_record',
+}
+# Tools that delete, overwrite or replace existing data (edit_* and remove_* tools are added by prefix).
+DESTRUCTIVE_TOOLS = {
+    'generate_seq', 'remove_chat', 'remove_records', 'remove_quest_alias', 'drop_conditions',
+    'restore_snapshot', 'install_plugin', 'package_plugin', 'deploy_plugin', 'release_plugin',
+    'migrate_plugin', 'move_records', 'rename_script', 'enchant_item', 'copy_subrecords',
+    'write_npc_plugin', 'create_npc', 'build_lore_db', 'build_api_db', 'duplicate_assets',
+    'import_voice_audio', 'generate_terrain_lod', 'generate_tree_lod', 'scale_mesh', 'extract_script',
+    'render_worldspace', 'staged_fight', 'update_npc_draft', 'make_reference_persistent',
+}
+# Writes that give the same result when repeated with the same arguments.
+IDEMPOTENT_TOOLS = {
+    'generate_seq', 'restore_snapshot', 'install_plugin', 'package_plugin', 'deploy_plugin',
+    'remove_chat', 'remove_records', 'remove_quest_alias', 'drop_conditions', 'build_lore_db',
+    'build_api_db', 'generate_terrain_lod', 'generate_tree_lod', 'render_worldspace', 'reload_tools',
+    'extract_script', 'write_npc_plugin', 'update_npc_draft', 'make_reference_persistent',
+}
 
+
+def _annotations(name):
+    from mcp.types import ToolAnnotations
+    read_only = name in READ_ONLY_TOOLS
+    destructive = not read_only and (
+        name in DESTRUCTIVE_TOOLS or name.startswith(('edit_', 'remove_')))
+    return ToolAnnotations(
+        readOnlyHint=read_only, destructiveHint=destructive,
+        idempotentHint=read_only or name in IDEMPOTENT_TOOLS,
+        openWorldHint=False)
+
+
+def _tool(*args, **kwargs):
     def decorate(fn):
+        register = _register_tool(*args, annotations=_annotations(fn.__name__), **kwargs)
         if fn.__name__ in WRITE_TOOLS:
             @functools.wraps(fn)
             def locked(*a, **k):
